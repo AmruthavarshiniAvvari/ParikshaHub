@@ -1,0 +1,284 @@
+openapi: 3.0.3
+info:
+  title: ParikshaHub API
+  version: 1.0.0
+  description: >
+    REST API for examination management, candidate allocation,
+    payment processing, capacity checks, and versioned answer-key scoring.
+
+servers:
+  - url: http://localhost:4000
+    description: Local development server
+
+tags:
+  - name: System
+  - name: Payments
+  - name: Allocations
+  - name: Capacity
+  - name: Scoring
+
+paths:
+  /:
+    get:
+      tags: [System]
+      summary: API welcome endpoint
+      responses:
+        "200":
+          description: API welcome message
+
+  /health:
+    get:
+      tags: [System]
+      summary: Check API and database health
+      responses:
+        "200":
+          description: API and database are healthy
+        "503":
+          description: Database connection is unavailable
+
+  /api/payments/intent:
+    post:
+      tags: [Payments]
+      summary: Create a payment intent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [candidateId, amount]
+              properties:
+                candidateId:
+                  type: string
+                amount:
+                  type: number
+      responses:
+        "201":
+          description: Payment intent created
+        "400":
+          description: Invalid request
+        "500":
+          description: Internal server error
+
+  /api/payments/callback:
+    post:
+      tags: [Payments]
+      summary: Process a payment provider callback
+      description: Handles payment callback validation and lifecycle processing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Payment callback payload; provider-specific fields.
+              additionalProperties: true
+      responses:
+        "200":
+          description: Callback processed or safely handled
+        "400":
+          description: Missing or invalid callback fields
+        "500":
+          description: Internal server error
+
+  /api/allocations:
+    post:
+      tags: [Allocations]
+      summary: Allocate a candidate to an examination centre
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [candidateId, examId]
+              properties:
+                candidateId:
+                  type: string
+                examId:
+                  type: string
+      responses:
+        "200":
+          description: Allocation processed
+        "400":
+          description: Invalid request
+        "409":
+          description: Allocation conflict or capacity constraint
+        "500":
+          description: Internal server error
+
+  /api/exams/{examId}/capacity:
+    get:
+      tags: [Capacity]
+      summary: Retrieve examination capacity information
+      parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Capacity information returned
+        "400":
+          description: Invalid examination ID
+        "404":
+          description: Examination not found
+        "500":
+          description: Internal server error
+
+  /api/scoring/exams/{examId}/questions:
+    post:
+      tags: [Scoring]
+      summary: Create examination questions
+      parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [questions]
+              properties:
+                questions:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+      responses:
+        "201":
+          description: Questions created
+        "400":
+          description: Invalid question data
+        "404":
+          description: Examination not found
+
+  /api/scoring/exams/{examId}/answer-keys:
+    post:
+      tags: [Scoring]
+      summary: Create a versioned answer key
+      parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+      responses:
+        "201":
+          description: Answer-key version created
+        "400":
+          description: Invalid answer-key data
+        "404":
+          description: Examination not found
+
+  /api/scoring/answer-keys/{versionId}/publish:
+    post:
+      tags: [Scoring]
+      summary: Publish an answer-key version
+      parameters:
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Answer-key version published
+        "400":
+          description: Invalid version ID
+        "404":
+          description: Answer-key version not found
+        "409":
+          description: Version cannot be published
+
+  /api/scoring/exams/{examId}/submissions:
+    post:
+      tags: [Scoring]
+      summary: Submit candidate answers
+      parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [candidateId, answers]
+              properties:
+                candidateId:
+                  type: string
+                answers:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: true
+      responses:
+        "201":
+          description: Candidate submission created
+        "400":
+          description: Invalid submission
+        "404":
+          description: Examination not found
+
+  /api/scoring/exams/{examId}/answer-keys/{versionId}/rescore:
+    post:
+      tags: [Scoring]
+      summary: Rescore examination submissions using a specific answer-key version
+      parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Rescoring operation completed
+        "400":
+          description: Invalid examination or answer-key version
+        "404":
+          description: Examination or version not found
+
+  /api/scoring/submissions/{submissionId}/results:
+    get:
+      tags: [Scoring]
+      summary: Retrieve candidate scoring results
+      parameters:
+        - name: submissionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Candidate results returned
+        "400":
+          description: Invalid submission ID
+        "404":
+          description: Submission or results not found
