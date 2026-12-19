@@ -151,6 +151,10 @@ async function processAdmitCardEvent(event: any) {
       ContentType: "application/pdf"
     })
   );
+    if (process.env.ADMIT_CARD_CRASH_AFTER_UPLOAD === "true") {
+    console.error("TEST FAULT: Simulating worker crash after PDF upload.");
+    process.exit(1);
+  }
 
   await prisma.$transaction(async tx => {
     await tx.admitCard.upsert({

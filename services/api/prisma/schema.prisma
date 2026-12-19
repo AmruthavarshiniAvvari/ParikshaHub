@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -24,20 +23,20 @@ enum PaymentStatus {
 }
 
 model Candidate {
-  id          String          @id @default(uuid())
-  name        String
-  email       String          @unique
-  phone       String?
-  status      CandidateStatus @default(REGISTERED)
-  payments    Payment[]
-  admitCard   AdmitCard?
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
-  preferredCity        String?
-accessibilityRequired Boolean @default(false)
-examId               String?
-exam                 Exam? @relation(fields: [examId], references: [id])
-allocation           Allocation?
+  id                    String          @id @default(uuid())
+  name                  String
+  email                 String          @unique
+  phone                 String?
+  status                CandidateStatus @default(REGISTERED)
+  payments              Payment[]
+  admitCard             AdmitCard?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  preferredCity         String?
+  accessibilityRequired Boolean         @default(false)
+  examId                String?
+  exam                  Exam?           @relation(fields: [examId], references: [id])
+  allocation            Allocation?
 }
 
 model Payment {
@@ -60,12 +59,12 @@ model AdmitCard {
 }
 
 model OutboxEvent {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   eventType   String
   payload     Json
-  dedupeKey   String?  @unique
-  published   Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  dedupeKey   String?   @unique
+  published   Boolean   @default(false)
+  createdAt   DateTime  @default(now())
   publishedAt DateTime?
 }
 
@@ -75,36 +74,76 @@ model ProcessedEvent {
   eventType   String
   processedAt DateTime @default(now())
 }
+
 model Exam {
-  id        String        @id @default(uuid())
-  title     String
-  examDate  DateTime
+  id         String       @id @default(uuid())
+  title      String
+  examDate   DateTime
   candidates Candidate[]
-  centres   ExamCentre[]
-  createdAt DateTime      @default(now())
+  centres    ExamCentre[]
+  createdAt  DateTime     @default(now())
 }
 
 model ExamCentre {
-  id                String       @id @default(uuid())
-  code              String
-  name              String
-  city              String
-  totalCapacity     Int
-  accessibleCapacity Int         @default(0)
-  examId            String
-  exam              Exam         @relation(fields: [examId], references: [id])
-  allocations       Allocation[]
+  id                 String       @id @default(uuid())
+  code               String
+  name               String
+  city               String
+  totalCapacity      Int
+  accessibleCapacity Int          @default(0)
+  examId             String
+  exam               Exam         @relation(fields: [examId], references: [id])
+  allocations        Allocation[]
 
   @@unique([examId, code])
 }
 
 model Allocation {
-  id              String     @id @default(uuid())
-  candidateId     String     @unique
-  candidate       Candidate  @relation(fields: [candidateId], references: [id])
-  centreId        String
-  centre           ExamCentre @relation(fields: [centreId], references: [id])
-  accessibleSeat  Boolean    @default(false)
-  allocatedAt     DateTime   @default(now())
+  id             String     @id @default(uuid())
+  candidateId    String     @unique
+  candidate      Candidate  @relation(fields: [candidateId], references: [id])
+  centreId       String
+  centre         ExamCentre @relation(fields: [centreId], references: [id])
+  accessibleSeat Boolean    @default(false)
+  allocatedAt    DateTime   @default(now())
 }
 
+enum ScanBatchStatus {
+  PENDING
+  UPLOADING
+  PARTIAL
+  COMPLETED
+  FAILED
+}
+
+enum ScanFileStatus {
+  PENDING
+  UPLOADED
+  FAILED
+}
+
+model ScanBatch {
+  id             String          @id @default(uuid())
+  batchKey       String          @unique
+  status         ScanBatchStatus @default(PENDING)
+  totalFiles     Int
+  completedFiles Int             @default(0)
+  files          ScanFile[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model ScanFile {
+  id         String         @id @default(uuid())
+  batchId    String
+  batch      ScanBatch      @relation(fields: [batchId], references: [id])
+  fileName   String
+  fileKey    String?
+  checksum   String?
+  status     ScanFileStatus @default(PENDING)
+  uploadedAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@unique([batchId, fileName])
+}
