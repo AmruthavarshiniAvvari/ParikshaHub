@@ -30,18 +30,11 @@ export async function getExamCapacity(examId: string) {
     console.error("Redis cache read failed; using PostgreSQL:", error);
   }
 
-  // PostgreSQL remains the source of truth.
+  // Fetch exam and centre metadata without loading allocation records.
   const exam = await prisma.exam.findUnique({
     where: { id: examId },
     include: {
       centres: {
-        include: {
-          allocations: {
-            select: {
-              accessibleSeat: true,
-            },
-          },
-        },
         orderBy: { city: "asc" },
       },
     },
@@ -51,13 +44,52 @@ export async function getExamCapacity(examId: string) {
     return null;
   }
 
-  const centres = exam.centres.map((centre) => {
-    const accessibleAllocated = centre.allocations.filter(
-      (allocation) => allocation.accessibleSeat
-    ).length;
+  const centreIds = exam.centres.map((centre) => centre.id);
 
-    const generalAllocated =
-      centre.allocations.length - accessibleAllocated;
+  // Let PostgreSQL aggregate allocation counts.
+  const allocationGroups = centreIds.length
+    ? await prisma.allocation.groupBy({
+        by: ["centreId", "accessibleSeat"],
+        where: {
+          centreId: {
+            in: centreIds,
+          },
+        },
+        _count: {
+          _all: true,
+        },
+      })
+    : [];
+
+  const allocationCounts = new Map<
+    string,
+    { accessible: number; general: number }
+  >();
+
+  for (const group of allocationGroups) {
+    const counts = allocationCounts.get(group.centreId) ?? {
+      accessible: 0,
+      general: 0,
+    };
+
+    if (group.accessibleSeat) {
+      counts.accessible = group._count._all;
+    } else {
+      counts.general = group._count._all;
+    }
+
+    allocationCounts.set(group.centreId, counts);
+  }
+
+  const centres = exam.centres.map((centre) => {
+    const counts = allocationCounts.get(centre.id) ?? {
+      accessible: 0,
+      general: 0,
+    };
+
+    const accessibleAllocated = counts.accessible;
+    const generalAllocated = counts.general;
+    const totalAllocated = accessibleAllocated + generalAllocated;
 
     const generalCapacity =
       centre.totalCapacity - centre.accessibleCapacity;
@@ -69,9 +101,8 @@ export async function getExamCapacity(examId: string) {
       city: centre.city,
 
       totalCapacity: centre.totalCapacity,
-      totalAllocated: centre.allocations.length,
-      totalRemaining:
-        centre.totalCapacity - centre.allocations.length,
+      totalAllocated,
+      totalRemaining: centre.totalCapacity - totalAllocated,
 
       accessibleCapacity: centre.accessibleCapacity,
       accessibleAllocated,

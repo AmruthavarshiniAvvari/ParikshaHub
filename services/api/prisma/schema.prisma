@@ -37,16 +37,27 @@ model Candidate {
   examId                String?
   exam                  Exam?           @relation(fields: [examId], references: [id])
   allocation            Allocation?
+  submissions ExamSubmission[]
 }
 
 model Payment {
-  id              String        @id @default(uuid())
+  id              String           @id @default(uuid())
   candidateId     String
-  candidate       Candidate     @relation(fields: [candidateId], references: [id])
-  amount          Decimal       @db.Decimal(10, 2)
-  status          PaymentStatus @default(PENDING)
+  candidate       Candidate        @relation(fields: [candidateId], references: [id])
+  amount          Decimal          @db.Decimal(10, 2)
+  status          PaymentStatus    @default(PENDING)
+  providerEventId String?          @unique
+  callbackEvents  PaymentCallback[]
+  createdAt       DateTime         @default(now())
+}
+
+model PaymentCallback {
+  id              String        @id @default(uuid())
+  paymentId       String
+  payment         Payment       @relation(fields: [paymentId], references: [id], onDelete: Cascade)
   providerEventId String        @unique
-  createdAt       DateTime      @default(now())
+  status          PaymentStatus
+  receivedAt      DateTime      @default(now())
 }
 
 model AdmitCard {
@@ -82,6 +93,9 @@ model Exam {
   candidates Candidate[]
   centres    ExamCentre[]
   createdAt  DateTime     @default(now())
+  questions ExamQuestion[]
+answerKeyVersions AnswerKeyVersion[]
+submissions ExamSubmission[]
 }
 
 model ExamCentre {
@@ -106,6 +120,7 @@ model Allocation {
   centre         ExamCentre @relation(fields: [centreId], references: [id])
   accessibleSeat Boolean    @default(false)
   allocatedAt    DateTime   @default(now())
+  @@index([centreId, accessibleSeat])
 }
 
 enum ScanBatchStatus {
@@ -146,4 +161,87 @@ model ScanFile {
   updatedAt  DateTime       @updatedAt
 
   @@unique([batchId, fileName])
+}
+enum AnswerKeyStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model ExamQuestion {
+  id             String           @id @default(uuid())
+  examId         String
+  questionNumber Int
+  prompt         String?
+  exam           Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
+  answerKeyItems AnswerKeyItem[]
+  answers        CandidateAnswer[]
+  createdAt      DateTime         @default(now())
+
+  @@unique([examId, questionNumber])
+}
+
+model AnswerKeyVersion {
+  id        String           @id @default(uuid())
+  examId    String
+  version   Int
+  status    AnswerKeyStatus  @default(DRAFT)
+  exam      Exam             @relation(fields: [examId], references: [id], onDelete: Cascade)
+  items     AnswerKeyItem[]
+  results   EvaluationResult[]
+  createdAt DateTime         @default(now())
+  publishedAt DateTime?
+
+  @@unique([examId, version])
+}
+
+model AnswerKeyItem {
+  id                String           @id @default(uuid())
+  answerKeyVersionId String
+  questionId        String
+  correctAnswer     String
+  marks             Decimal          @db.Decimal(8, 2)
+  answerKeyVersion  AnswerKeyVersion @relation(fields: [answerKeyVersionId], references: [id], onDelete: Cascade)
+  question          ExamQuestion     @relation(fields: [questionId], references: [id])
+
+  @@unique([answerKeyVersionId, questionId])
+}
+
+model ExamSubmission {
+  id          String            @id @default(uuid())
+  examId      String
+  candidateId String
+  exam        Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
+  candidate   Candidate         @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  answers     CandidateAnswer[]
+  results     EvaluationResult[]
+  submittedAt DateTime          @default(now())
+
+  @@unique([examId, candidateId])
+}
+
+model CandidateAnswer {
+  id           String         @id @default(uuid())
+  submissionId String
+  questionId   String
+  answer       String
+  submission   ExamSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  question     ExamQuestion   @relation(fields: [questionId], references: [id])
+
+  @@unique([submissionId, questionId])
+}
+
+model EvaluationResult {
+  id                 String           @id @default(uuid())
+  submissionId       String
+  answerKeyVersionId String
+  totalMarks         Decimal          @db.Decimal(10, 2)
+  maxMarks           Decimal          @db.Decimal(10, 2)
+  correctCount       Int
+  incorrectCount     Int
+  unansweredCount    Int
+  submission         ExamSubmission   @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  answerKeyVersion   AnswerKeyVersion @relation(fields: [answerKeyVersionId], references: [id])
+  evaluatedAt        DateTime         @default(now())
+
+  @@unique([submissionId, answerKeyVersionId])
 }

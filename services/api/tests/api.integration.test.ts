@@ -1,3 +1,4 @@
+
 import "dotenv/config";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -7,6 +8,7 @@ import { randomUUID } from "node:crypto";
 
 import app from "../src/app";
 import prisma from "../src/config/database";
+import { expirePendingPayments } from "../src/services/paymentTimeoutService";
 
 const testId = randomUUID();
 
@@ -21,8 +23,9 @@ let capacityCandidateId = "";
 let examId = "";
 let centreId = "";
 
+const testStartedAt = new Date();
+
 before(async () => {
-  // Start Express on an available port.
   server = app.listen(0);
 
   await once(server, "listening");
@@ -30,7 +33,6 @@ before(async () => {
   const address = server.address() as AddressInfo;
   baseUrl = `http://127.0.0.1:${address.port}`;
 
-  // Create isolated test data.
   const exam = await prisma.exam.create({
     data: {
       title: `Integration Test Exam ${testId}`,
@@ -86,7 +88,6 @@ before(async () => {
 });
 
 after(async () => {
-  // Remove only records created by this test suite.
   const candidateIds = [
     paymentCandidateId,
     allocationCandidateId,
@@ -116,10 +117,13 @@ after(async () => {
       },
     });
 
+    // PaymentCallback records are removed automatically
+    // through the Payment relation's onDelete: Cascade.
     await prisma.admitCard.deleteMany({
       where: { candidateId: { in: candidateIds } },
     });
-await prisma.allocation.deleteMany({
+
+    await prisma.allocation.deleteMany({
       where: { candidateId: { in: candidateIds } },
     });
 
@@ -154,8 +158,6 @@ await prisma.allocation.deleteMany({
   }
 });
 
-const testStartedAt = new Date();
-
 async function postJson(path: string, body: object) {
   return fetch(`${baseUrl}${path}`, {
     method: "POST",
@@ -169,6 +171,7 @@ async function postJson(path: string, body: object) {
 test("ParikshaHub API integration tests", async (t) => {
   await t.test("Health endpoint returns healthy", async () => {
     const response = await fetch(`${baseUrl}/health`);
+
     const body = await response.json() as {
       status: string;
       database: string;
@@ -256,6 +259,90 @@ test("ParikshaHub API integration tests", async (t) => {
     assert.equal(paymentCount, 1);
   });
 
+  await t.test("Late SUCCESS recovers expired payment without duplicate events", async () => {
+    // Create a new payment intent.
+    const intentResponse = await postJson("/api/payments/intent", {
+      candidateId: paymentCandidateId,
+      amount: 750,
+    });
+
+    assert.equal(intentResponse.status, 201);
+
+    const intent = await intentResponse.json() as {
+      paymentId: string;
+      status: string;
+    };
+
+    assert.equal(intent.status, "PENDING");
+
+    // Simulate payment creation one hour ago.
+    await prisma.payment.update({
+      where: { id: intent.paymentId },
+      data: {
+        createdAt: new Date(Date.now() - 60 * 60 * 1000),
+      },
+    });
+
+    // Expire only this candidate's pending payments.
+    const expiredCount = await expirePendingPayments(paymentCandidateId);
+
+    assert.equal(expiredCount, 1);
+
+    let payment = await prisma.payment.findUnique({
+      where: { id: intent.paymentId },
+    });
+
+    assert.equal(payment?.status, "FAILED");
+
+    // Simulate SUCCESS arriving one hour late.
+    const lateEventId = `LATE-SUCCESS-${testId}`;
+
+    const lateResponse = await postJson("/api/payments/callback", {
+      paymentId: intent.paymentId,
+      providerEventId: lateEventId,
+      status: "SUCCESS",
+    });
+
+    assert.equal(lateResponse.status, 200);
+
+    payment = await prisma.payment.findUnique({
+      where: { id: intent.paymentId },
+    });
+
+    assert.equal(payment?.status, "SUCCESS");
+
+    // Repeat the same callback.
+    const duplicateResponse = await postJson("/api/payments/callback", {
+      paymentId: intent.paymentId,
+      providerEventId: lateEventId,
+      status: "SUCCESS",
+    });
+
+    const duplicateBody = await duplicateResponse.json() as {
+      duplicate: boolean;
+    };
+
+    assert.equal(duplicateResponse.status, 200);
+    assert.equal(duplicateBody.duplicate, true);
+
+    // A different SUCCESS callback must not create another event.
+    const secondResponse = await postJson("/api/payments/callback", {
+      paymentId: intent.paymentId,
+      providerEventId: `SECOND-SUCCESS-${testId}`,
+      status: "SUCCESS",
+    });
+
+    assert.equal(secondResponse.status, 200);
+
+    const successEventCount = await prisma.outboxEvent.count({
+      where: {
+        dedupeKey: `payment-success:${intent.paymentId}`,
+      },
+    });
+
+    assert.equal(successEventCount, 1);
+  });
+
   await t.test("Candidate allocation succeeds", async () => {
     const response = await postJson("/api/allocations", {
       candidateId: allocationCandidateId,
@@ -317,4 +404,3 @@ test("ParikshaHub API integration tests", async (t) => {
     assert.equal(allocationCount, 0);
   });
 });
-

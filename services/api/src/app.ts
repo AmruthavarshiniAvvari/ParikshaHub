@@ -1,9 +1,12 @@
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+
 import allocationRoutes from "./routes/allocationRoutes";
 import paymentRoutes from "./routes/paymentRoutes";
 import capacityRoutes from "./routes/capacityRoutes";
+import scoringRoutes from "./routes/scoringRoutes";
+
 import prisma from "./config/database";
 
 const app = express();
@@ -15,6 +18,7 @@ app.use(express.json());
 app.use("/api/payments", paymentRoutes);
 app.use("/api/allocations", allocationRoutes);
 app.use("/api/exams", capacityRoutes);
+app.use("/api/scoring", scoringRoutes);
 
 app.get("/health", async (_req, res) => {
   try {

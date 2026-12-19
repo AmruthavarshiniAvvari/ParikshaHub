@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { expirePendingPayments } from "./services/paymentTimeoutService";
 dotenv.config();
 
 import app from "./app";
@@ -12,4 +13,16 @@ app.listen(PORT, () => {
   setInterval(() => {
     void dispatchOutboxEvents();
   }, 3000);
+
+  setInterval(async () => {
+    try {
+      const expired = await expirePendingPayments();
+
+      if (expired > 0) {
+        console.log(`Expired ${expired} pending payment(s)`);
+      }
+    } catch (error) {
+      console.error("Payment timeout check failed:", error);
+    }
+  }, 60 * 1000);
 });
