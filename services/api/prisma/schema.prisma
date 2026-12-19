@@ -1,0 +1,110 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CandidateStatus {
+  REGISTERED
+  ADMIT_CARD_GENERATED
+  EXAM_STARTED
+  SUBMITTED
+  EVALUATED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model Candidate {
+  id          String          @id @default(uuid())
+  name        String
+  email       String          @unique
+  phone       String?
+  status      CandidateStatus @default(REGISTERED)
+  payments    Payment[]
+  admitCard   AdmitCard?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  preferredCity        String?
+accessibilityRequired Boolean @default(false)
+examId               String?
+exam                 Exam? @relation(fields: [examId], references: [id])
+allocation           Allocation?
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  candidateId     String
+  candidate       Candidate     @relation(fields: [candidateId], references: [id])
+  amount          Decimal       @db.Decimal(10, 2)
+  status          PaymentStatus @default(PENDING)
+  providerEventId String        @unique
+  createdAt       DateTime      @default(now())
+}
+
+model AdmitCard {
+  id          String    @id @default(uuid())
+  candidateId String    @unique
+  candidate   Candidate @relation(fields: [candidateId], references: [id])
+  fileKey     String?
+  generatedAt DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model OutboxEvent {
+  id          String   @id @default(uuid())
+  eventType   String
+  payload     Json
+  dedupeKey   String?  @unique
+  published   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  publishedAt DateTime?
+}
+
+model ProcessedEvent {
+  id          String   @id @default(uuid())
+  eventId     String   @unique
+  eventType   String
+  processedAt DateTime @default(now())
+}
+model Exam {
+  id        String        @id @default(uuid())
+  title     String
+  examDate  DateTime
+  candidates Candidate[]
+  centres   ExamCentre[]
+  createdAt DateTime      @default(now())
+}
+
+model ExamCentre {
+  id                String       @id @default(uuid())
+  code              String
+  name              String
+  city              String
+  totalCapacity     Int
+  accessibleCapacity Int         @default(0)
+  examId            String
+  exam              Exam         @relation(fields: [examId], references: [id])
+  allocations       Allocation[]
+
+  @@unique([examId, code])
+}
+
+model Allocation {
+  id              String     @id @default(uuid())
+  candidateId     String     @unique
+  candidate       Candidate  @relation(fields: [candidateId], references: [id])
+  centreId        String
+  centre           ExamCentre @relation(fields: [centreId], references: [id])
+  accessibleSeat  Boolean    @default(false)
+  allocatedAt     DateTime   @default(now())
+}
+

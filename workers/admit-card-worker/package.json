@@ -1,0 +1,29 @@
+{
+  "name": "admit-card-worker",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
+    "@prisma/client": "^6.19.3",
+    "amqplib": "^2.4.4",
+    "dotenv": "^18.0.10",
+    "pdfkit": "^0.21.0"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.8",
+    "@types/node": "^26.6.12",
+    "@types/pdfkit": "^0.17.7",
+    "prisma": "^6.19.3",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}
